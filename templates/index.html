@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bijli Saathi</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<main>
+<header><span class="brand">⚡ बिजली साथी</span><span class="tag">DEMO</span></header>
+<p class="subtitle">आपका अपना बिजली सहायक</p>
+<label for="language">भाषा / Language</label>
+<select id="language"><option value="hi">हिंदी / Hinglish</option><option value="mrw">मारवाड़ी शैली</option><option value="en">English</option></select>
+<section class="hero">
+<h1 id="greeting">राम राम! मैं आपकी कैसे मदद करूँ?</h1>
+<button id="mic" class="mic" aria-label="Start microphone">🎙</button>
+<p id="voiceStatus" role="status">बोलने के लिए दबाएँ</p>
+<button id="stop" class="secondary">Stop voice</button>
+</section>
+<section class="actions" aria-label="Quick actions">
+<button data-action="bill">📄 बिल देखें</button>
+<button data-action="explain">💡 बिल समझें</button>
+<button data-action="pay">₹ बिल भरें</button>
+<button data-action="help">☎ मदद चाहिए</button>
+</section>
+<section class="panel">
+<label for="consumer">Consumer number / उपभोक्ता नंबर</label>
+<form id="lookup"><input id="consumer" inputmode="numeric" autocomplete="off" placeholder="100001" required><button>खोजें / Find</button></form>
+<p class="hint">Demo numbers: 100001, 100002</p>
+<div id="bill" hidden></div>
+</section>
+<section class="panel">
+<h2>बातचीत / Conversation</h2>
+<div id="messages" role="log" aria-live="polite"></div>
+<form id="chat"><input id="message" placeholder="अपना सवाल लिखें" aria-label="Your question" required><button>Send</button></form>
+</section>
+<section id="confirmation" class="panel" hidden>
+<h2>Demo payment confirmation</h2>
+<p id="confirmText"></p>
+<p>No real money or UPI PIN is required.</p>
+<button id="confirm">Confirm simulated payment</button>
+<button id="cancel" class="secondary">Cancel</button>
+</section>
+<section id="receipt" class="panel" hidden></section>
+<footer>Prototype only · Fictional bills · No real payments · Regional speech support is experimental</footer>
+</main>
+</body>
+</html>

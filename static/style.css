@@ -1,0 +1,40 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  background: #fff8e9;
+  color: #33251b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 680px; margin: auto; padding: 24px 16px; }
+header { display: flex; align-items: center; justify-content: space-between; }
+.brand { font-size: 30px; font-weight: 800; color: #843b12; }
+.tag { background: #f3dfb5; padding: 6px 12px; border-radius: 20px; }
+.subtitle { color: #79543b; margin-top: 4px; }
+label { display: block; font-weight: 650; margin-bottom: 8px; }
+button, input, select { font: inherit; min-height: 48px; border-radius: 12px; }
+button { border: 0; padding: 12px 16px; background: #92400e; color: white; cursor: pointer; font-weight: 650; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+input, select { border: 1px solid #b8a18a; background: white; padding: 10px; color: #33251b; }
+select { width: 100%; }
+.hero { text-align: center; padding: 22px 8px; }
+h1 { font-size: 24px; }
+h2 { font-size: 20px; margin-top: 0; }
+.mic { width: 100px; height: 100px; border-radius: 50%; font-size: 42px; box-shadow: 0 5px 18px #92400e33; }
+.mic.listening { background: #166534; }
+.secondary { background: #f1e5d3; color: #633710; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.actions button { background: white; color: #78350f; border: 1px solid #dfc9a7; min-height: 72px; font-size: 18px; }
+.panel { background: white; border: 1px solid #e5d6c1; border-radius: 18px; padding: 18px; margin-top: 16px; }
+form { display: flex; gap: 8px; }
+form input { flex: 1; min-width: 0; }
+.hint, footer { font-size: 13px; color: #79543b; }
+#messages { max-height: 300px; overflow: auto; }
+.bubble { padding: 12px; margin: 8px 0; border-radius: 12px; background: #fff3d7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.user { background: #e8eef8; }
+.billrow { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+.amount { font-size: 30px; font-weight: 800; color: #166534; }
+footer { margin: 20px 0; text-align: center; }
+[hidden] { display: none !important; }
+@media(max-width: 400px) { form { flex-wrap: wrap; } form input { flex-basis: 100%; } }
