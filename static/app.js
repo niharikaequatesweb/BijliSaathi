@@ -103,15 +103,18 @@ function extractConsumerNumber(raw) {
   return sequence.length === 6 ? sequence : null;
 }
 function intentFromText(text) {
-  if (/मदद|help|agent|सहायता|support|madad|संपर्क|sampark/.test(text)) return 'help';
-  if (/समझ|explain|unit|यूनिट|charge|शुल्क|samjha|samajh|क्यों|kyun|why|breakdown/.test(text)) return 'explain';
-  if (/भर|pay|payment|भुगतान|jama|जमा|bharna|पैसे|paisa|चुकाना/.test(text)) return 'pay';
-  if (/बिल|bill|due|कितना|kitna|कितण|कितरो|कितरा|kitro|check|amount|रकम|बाकी/.test(text)) return 'bill';
+  if (/\b(human|agent|helpline|customer (?:care|service|support)|service cent(?:re|er)|speak to (?:a )?person)\b|हेल्पलाइन|सेवा केंद्र|अधिकारी|एजेंट/.test(text)) return 'help';
+  if (/\b(what can you|how can you|what do you do|your services)\b|क्या कर सकते|कैसे मदद|क्या मदद/.test(text)) return 'menu';
+  if (/समझ|explain|\bunits?\b|यूनिट|charge|शुल्क|samjha|samajh|क्यों|kyun|\bwhy\b|breakdown/.test(text)) return 'explain';
+  if (/\b(?:do not|don't|dont|not|never)\s+(?:want to\s+)?pay\b|भुगतान नहीं|नहीं भर|मत भर/.test(text)) return 'menu';
+  if (/भर|\b(pay|payment|payments|jama|bharna|paisa)\b|भुगतान|जमा|पैसे|चुकाना/.test(text)) return 'pay';
+  if (/बिल|\b(bill|bills|due|kitna|kitro|check|amount)\b|कितना|कितण|कितरो|कितरा|रकम|बाकी/.test(text)) return 'bill';
+  if (/\b(help|support|hello|hi|hey|namaste|madad)\b|मदद|सहायता|नमस्ते|राम राम/.test(text)) return 'menu';
   return null;
 }
 function confirmationChoice(text) {
   if (/^(?:नहीं|नही|न|no|nope|not now|cancel|nahi|nahin|koni|कोनी|मत|मत करो)(?:\s+(?:जी|please|करें))?$/.test(text)) return 'no';
-  if (/^(?:हाँ|हां|हा|yes|yeah|yep|haan|han|ha|confirm|confirmed|okay|ok|ठीक है|जी|कर दो|करें)(?:\s+(?:जी|please|कर दो|करें|करना है))?$/.test(text)) return 'yes';
+  if (/^(?:हाँ|हां|हा|yes|yeah|yep|haan|han|ha|hao|हाओ|confirm|confirmed|okay|ok|ठीक है|जी|कर दो|करें)(?:\s+(?:जी|please|कर दो|करें|करना है))?$/.test(text)) return 'yes';
   return null;
 }
 function row(label, value) {
@@ -171,6 +174,10 @@ function offerExplanation() {
 }
 function action(intent) {
   if (intent !== 'bill' || !currentBill) pendingFollowUp = false;
+  if (intent === 'menu') {
+    message(tr('नमस्ते! मैं आपका बिजली बिल देख सकता हूँ, शुल्क समझा सकता हूँ और डेमो भुगतान में मदद कर सकता हूँ। आप क्या करना चाहेंगे?', 'Hello! I can check your electricity bill, explain the charges, or help you make a simulated payment. What would you like to do?'));
+    return;
+  }
   if (intent === 'help') {
     awaiting = null;
     $('confirmation').hidden = true;
@@ -253,8 +260,12 @@ function interpret(raw) {
   }
   pendingFollowUp = false;
   const number = extractConsumerNumber(raw);
-  if (number) { lookup(number); return; }
   const intent = intentFromText(text);
+  if (number) {
+    if (['bill', 'pay', 'explain'].includes(intent)) awaiting = intent;
+    lookup(number);
+    return;
+  }
   if (intent) { action(intent); return; }
   message(tr('माफ कीजिए, मैं समझ नहीं पाया। आप बिल देखें, बिल समझें या बिल भरें बोल सकते हैं।','Sorry, I did not understand. Try check bill, explain bill or pay bill.'));
 }
@@ -329,6 +340,7 @@ function startListening() {
     $('message').value = transcript;
     $('voiceStatus').textContent = 'Recognized: ' + transcript;
     interpret(transcript);
+    $('message').value = '';
   };
   activeRecognition.onerror = event => {
     if (recognition !== activeRecognition) return;
