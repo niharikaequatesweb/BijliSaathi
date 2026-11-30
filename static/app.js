@@ -6,15 +6,58 @@ let recognition = null;
 let busy = false;
 let generation = 0;
 let paid = new Set();
+let guidedConversation = false;
+let pendingRequests = 0;
+let pendingFollowUp = false;
+let speechQueue = [];
+let speechPending = false;
+let speechGeneration = 0;
 const hindi = () => $('language').value !== 'en';
 const tr = (hi, en) => hindi() ? hi : en;
-function speak(text) {
-  if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
+function startNextSpeech() {
+  if (!speechQueue.length) {
+    speechPending = false;
+    maybeStartGuidedListening();
+    return;
+  }
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    speechQueue = [];
+    speechPending = false;
+    maybeStartGuidedListening();
+    return;
+  }
+  speechPending = true;
+  const text = speechQueue.shift();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = hindi() ? 'hi-IN' : 'en-IN';
   utterance.rate = 0.85;
+  const token = speechGeneration;
+  let finished = false;
+  const finishSpeech = () => {
+    if (finished || token !== speechGeneration) return;
+    finished = true;
+    startNextSpeech();
+  };
+  utterance.onend = utterance.onerror = finishSpeech;
   window.speechSynthesis.speak(utterance);
+}
+function speak(text) {
+  speechQueue.push(text);
+  if (!speechPending) startNextSpeech();
+}
+function cancelSpeech() {
+  speechGeneration++;
+  speechQueue = [];
+  speechPending = false;
+  window.speechSynthesis?.cancel();
+}
+function maybeStartGuidedListening() {
+  if (!guidedConversation || speechPending || speechQueue.length || pendingRequests || recognition) return;
+  window.setTimeout(() => {
+    if (guidedConversation && !speechPending && !speechQueue.length && !pendingRequests && !recognition) {
+      startListening();
+    }
+  }, 0);
 }
 function message(text, user = false, audio = true) {
   const node = document.createElement('div');
@@ -25,7 +68,51 @@ function message(text, user = false, audio = true) {
   if (!user && audio) speak(text);
 }
 function normalize(text) {
-  return text.toLowerCase().replace(/[०-९]/g, c => String('०१२३४५६७८९'.indexOf(c))).trim();
+  return text.normalize('NFC').toLowerCase()
+    .replace(/[०-९]/g, c => String('०१२३४५६७८९'.indexOf(c)))
+    .replace(/[.,!?।;:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const digitWords = {
+  zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4',
+  five: '5', six: '6', seven: '7', eight: '8', nine: '9',
+  'जीरो': '0', 'ज़ीरो': '0', 'जिरो': '0', 'शून्य': '0',
+  'एक': '1', 'दो': '2', 'तीन': '3', 'चार': '4',
+  'पांच': '5', 'पाँच': '5', 'छह': '6', 'छः': '6',
+  'सात': '7', 'आठ': '8', 'नौ': '9',
+  ek: '1', eko: '1', do: '2', dho: '2', teen: '3',
+  char: '4', chaar: '4', paanch: '5', panch: '5',
+  chhe: '6', chhah: '6', saat: '7', sat: '7',
+  aath: '8', aat: '8', nau: '9', no: '9'
+};
+function extractConsumerNumber(raw) {
+  const text = normalize(raw);
+  const direct = text.match(/\b\d{6}\b/);
+  if (direct) return direct[0];
+  let sequence = '';
+  for (const token of text.split(/\s+/)) {
+    const digit = /^\d+$/.test(token) ? token : digitWords[token];
+    if (digit !== undefined) {
+      sequence += digit;
+    } else {
+      if (sequence.length === 6) return sequence;
+      sequence = '';
+    }
+  }
+  return sequence.length === 6 ? sequence : null;
+}
+function intentFromText(text) {
+  if (/मदद|help|agent|सहायता|support|madad|संपर्क|sampark/.test(text)) return 'help';
+  if (/समझ|explain|unit|यूनिट|charge|शुल्क|samjha|samajh|क्यों|kyun|why|breakdown/.test(text)) return 'explain';
+  if (/भर|pay|payment|भुगतान|jama|जमा|bharna|पैसे|paisa|चुकाना/.test(text)) return 'pay';
+  if (/बिल|bill|due|कितना|kitna|कितण|कितरो|कितरा|kitro|check|amount|रकम|बाकी/.test(text)) return 'bill';
+  return null;
+}
+function confirmationChoice(text) {
+  if (/^(?:नहीं|नही|न|no|nope|not now|cancel|nahi|nahin|koni|कोनी|मत|मत करो)(?:\s+(?:जी|please|करें))?$/.test(text)) return 'no';
+  if (/^(?:हाँ|हां|हा|yes|yeah|yep|haan|han|ha|confirm|confirmed|okay|ok|ठीक है|जी|कर दो|करें)(?:\s+(?:जी|please|कर दो|करें|करना है))?$/.test(text)) return 'yes';
+  return null;
 }
 function row(label, value) {
   const node = document.createElement('div');
@@ -49,6 +136,8 @@ function showBill() {
 }
 async function lookup(number) {
   const token = ++generation;
+  pendingRequests++;
+  pendingFollowUp = false;
   currentBill = null;
   $('bill').hidden = true;
   $('confirmation').hidden = true;
@@ -67,12 +156,21 @@ async function lookup(number) {
     awaiting = null;
     if (next === 'pay') action('pay');
     if (next === 'explain') action('explain');
+    if (!next || next === 'bill') offerExplanation();
   } catch (error) {
     if (token !== generation) return;
     message(tr('बिल नहीं मिला। डेमो नंबर 100001 या 100002 डालें।','Bill unavailable. Try demo number 100001 or 100002.'));
+  } finally {
+    pendingRequests--;
+    maybeStartGuidedListening();
   }
 }
+function offerExplanation() {
+  pendingFollowUp = true;
+  message(tr('क्या आप बिल के शुल्क समझना चाहेंगे? हाँ या नहीं बोलें।','Would you like me to explain the charges? Say yes or no.'));
+}
 function action(intent) {
+  if (intent !== 'bill' || !currentBill) pendingFollowUp = false;
   if (intent === 'help') {
     awaiting = null;
     $('confirmation').hidden = true;
@@ -88,9 +186,12 @@ function action(intent) {
   if (intent === 'bill') {
     showBill();
     message(tr(`आपका बिल ${b.amount} रुपये है।`, `Your bill is ${b.amount} rupees.`));
+    offerExplanation();
   } else if (intent === 'explain') {
+    pendingFollowUp = false;
     message(tr(`आपने ${b.units} यूनिट बिजली इस्तेमाल की। बिजली शुल्क ${b.energy},स्थायी शुल्क ${b.fixed}, कर ${b.tax} रुपये हैं। कुल ${b.amount} रुपये। समय पर भुगतान करें। वास्तविक विलंब शुल्क विभाग से जांचें।`, `You used ${b.units} units. Energy charge: ₹${b.energy}, fixed charge: ₹${b.fixed}, tax: ₹${b.tax}. Total ₹${b.amount}. Check actual late fees with your utility.`));
   } else if (intent === 'pay') {
+    pendingFollowUp = false;
     if (paid.has(b.number)) { message(tr('डेमो बिल पहले ही भरा गया है।','This demo bill is already paid.')); return; }
     $('confirmText').textContent = `Consumer ${b.number} · ₹${b.amount}`;
     $('confirmation').hidden = false;
@@ -100,6 +201,7 @@ function action(intent) {
 async function confirmPayment() {
   if (busy || !currentBill || $('confirmation').hidden || paid.has(currentBill.number)) return;
   busy = true;
+  pendingRequests++;
   $('confirm').disabled = true;
   const number = currentBill.number;
   try {
@@ -118,6 +220,8 @@ async function confirmPayment() {
   } finally {
     busy = false;
     $('confirm').disabled = false;
+    pendingRequests--;
+    maybeStartGuidedListening();
   }
 }
 function cancelPayment() {
@@ -130,16 +234,29 @@ function interpret(raw) {
   if (!text) return;
   message(raw, true);
   if (!$('confirmation').hidden) {
-    if (/^(हाँ|हां|हा|hao|हाओ|yes|haan|ha|confirm)[.!।]?$/.test(text)) { confirmPayment(); return; }
-    if (/^(नहीं|नही|no|koni|कोनी|cancel|nahi)[.!।]?$/.test(text)) { cancelPayment(); return; }
+    const choice = confirmationChoice(text);
+    if (choice === 'yes') { confirmPayment(); return; }
+    if (choice === 'no') { cancelPayment(); return; }
+    message(tr('कृपया हाँ या नहीं बोलें।','Please say yes or no.'));
+    return;
   }
-  const number = text.match(/\b\d{6}\b/);
-  if (number) { lookup(number[0]); return; }
-  if (/मदद|help|agent|सहायता/.test(text)) action('help');
-  else if (/समझ|explain|unit|यूनिट|charge|शुल्क|samjha/.test(text)) action('explain');
-  else if (/भर|pay|payment|भुगतान|jama|जमा/.test(text)) action('pay');
-  else if (/बिल|bill|due|कितना|kitna|कितण/.test(text)) action('bill');
-  else message(tr('मैं बिल देखने, समझने और डेमो भुगतान में मदद कर सकता हूँ।','I can show, explain and simulate paying your bill.'));
+  const choice = confirmationChoice(text);
+  if (pendingFollowUp && choice === 'yes') {
+    pendingFollowUp = false;
+    action('explain');
+    return;
+  }
+  if (pendingFollowUp && choice === 'no') {
+    pendingFollowUp = false;
+    message(tr('ठीक है। और कोई मदद चाहिए तो बताइए।','Okay. Let me know if you need anything else.'));
+    return;
+  }
+  pendingFollowUp = false;
+  const number = extractConsumerNumber(raw);
+  if (number) { lookup(number); return; }
+  const intent = intentFromText(text);
+  if (intent) { action(intent); return; }
+  message(tr('माफ कीजिए, मैं समझ नहीं पाया। आप बिल देखें, बिल समझें या बिल भरें बोल सकते हैं।','Sorry, I did not understand. Try check bill, explain bill or pay bill.'));
 }
 $('lookup').addEventListener('submit', event => {
   event.preventDefault();
@@ -155,31 +272,117 @@ document.querySelectorAll('[data-action]').forEach(button => {
 });
 $('confirm').addEventListener('click', confirmPayment);
 $('cancel').addEventListener('click', cancelPayment);
+function updateGuidedButton() {
+  $('guided').setAttribute('aria-pressed', String(guidedConversation));
+  $('guided').textContent = guidedConversation
+    ? tr('बातचीत रोकें','End guided conversation')
+    : tr('निर्देशित बातचीत शुरू करें','Start guided conversation');
+}
 $('language').addEventListener('change', () => {
   $('greeting').textContent = $('language').value === 'mrw' ? 'राम राम सा! थारी मदद करूं?' : tr('राम राम! मैं आपकी कैसे मदद करूँ?','Hello! How can I help?');
+  updateGuidedButton();
 });
-$('mic').addEventListener('click', () => {
+function recognizedCommand(text) {
+  return !!extractConsumerNumber(text) || !!intentFromText(normalize(text)) ||
+    !!confirmationChoice(normalize(text));
+}
+function startListening() {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) { $('voiceStatus').textContent = 'Speech unavailable. Use text or buttons.'; return; }
-  if (recognition) return;
-  window.speechSynthesis?.cancel();
-  recognition = new Speech();
-  recognition.lang = hindi() ? 'hi-IN' : 'en-IN';
-  recognition.interimResults = false;
-  recognition.onstart = () => {
+  if (!Speech) {
+    $('voiceStatus').textContent = tr('इस ब्राउज़र में आवाज़ उपलब्ध नहीं है। लिखकर या बटन से कोशिश करें।','Speech is unavailable in this browser. Use text or buttons.');
+    return false;
+  }
+  if (recognition || speechPending || speechQueue.length || pendingRequests) return false;
+  let activeRecognition;
+  try {
+    activeRecognition = new Speech();
+  } catch (error) {
+    $('voiceStatus').textContent = tr('माइक्रोफ़ोन शुरू नहीं हो सका।','Could not start the microphone.');
+    return false;
+  }
+  activeRecognition.lang = $('language').value === 'en' || $('language').value === 'hinglish' ? 'en-IN' : 'hi-IN';
+  activeRecognition.interimResults = false;
+  activeRecognition.continuous = false;
+  activeRecognition.maxAlternatives = 3;
+  recognition = activeRecognition;
+  let receivedResult = false;
+  activeRecognition.onstart = () => {
+    if (recognition !== activeRecognition) return;
     $('mic').classList.add('listening');
     $('voiceStatus').textContent = tr('सुन रहा हूँ…','Listening…');
   };
-  recognition.onresult = event => interpret(event.results[0][0].transcript);
-  recognition.onerror = () => { $('voiceStatus').textContent = 'Voice unavailable. Please type or tap.'; };
-  recognition.onend = () => {
+  activeRecognition.onresult = event => {
+    if (recognition !== activeRecognition) return;
+    const candidates = [];
+    const firstResult = Math.min(event.resultIndex || 0, event.results.length - 1);
+    for (let index = firstResult; index < event.results.length; index++) {
+      const result = event.results[index];
+      if (!result.isFinal) continue;
+      for (let alternative = 0; alternative < result.length; alternative++) {
+        const transcript = result[alternative].transcript.trim();
+        if (transcript) candidates.push(transcript);
+      }
+    }
+    const transcript = candidates.find(recognizedCommand) || candidates[0];
+    if (!transcript) return;
+    receivedResult = true;
+    $('message').value = transcript;
+    $('voiceStatus').textContent = 'Recognized: ' + transcript;
+    interpret(transcript);
+  };
+  activeRecognition.onerror = event => {
+    if (recognition !== activeRecognition) return;
+    const errors = {
+      'no-speech': tr('कोई आवाज़ नहीं मिली। कृपया फिर बोलें।','No speech detected. Please speak again.'),
+      'audio-capture': tr('माइक्रोफ़ोन उपलब्ध नहीं है। डिवाइस जांचें।','Microphone not available. Check your device.'),
+      'not-allowed': tr('कृपया ब्राउज़र में माइक्रोफ़ोन की अनुमति दें।','Please allow microphone access in your browser.'),
+      'network': tr('आवाज़ सेवा उपलब्ध नहीं है। लिखकर कोशिश करें।','Speech service unavailable. Try typing your request.'),
+      'aborted': tr('आवाज़ इनपुट रोक दिया गया।','Voice input stopped.')
+    };
+    $('voiceStatus').textContent = errors[event.error] || tr('आवाज़ पहचान नहीं हुई। कृपया लिखकर कोशिश करें।','Voice recognition failed. Please type your request.');
+  };
+  activeRecognition.onend = () => {
+    if (recognition !== activeRecognition) return;
     recognition = null;
     $('mic').classList.remove('listening');
+    if (receivedResult) maybeStartGuidedListening();
   };
-  try { recognition.start(); } catch (error) { recognition = null; $('voiceStatus').textContent = 'Microphone unavailable.'; }
+  try {
+    activeRecognition.start();
+    return true;
+  } catch (error) {
+    if (recognition === activeRecognition) recognition = null;
+    $('mic').classList.remove('listening');
+    $('voiceStatus').textContent = tr('माइक्रोफ़ोन शुरू नहीं हो सका।','Could not start the microphone.');
+    return false;
+  }
+}
+$('mic').addEventListener('click', () => {
+  if (recognition) return;
+  cancelSpeech();
+  startListening();
+});
+$('guided').addEventListener('click', () => {
+  guidedConversation = !guidedConversation;
+  updateGuidedButton();
+  if (guidedConversation) {
+    cancelSpeech();
+    startListening();
+  } else {
+    const activeRecognition = recognition;
+    recognition = null;
+    activeRecognition?.abort();
+    $('mic').classList.remove('listening');
+    $('voiceStatus').textContent = tr('निर्देशित बातचीत बंद है।','Guided conversation is off.');
+  }
 });
 $('stop').addEventListener('click', () => {
-  recognition?.abort();
-  window.speechSynthesis?.cancel();
-  $('voiceStatus').textContent = 'Voice stopped';
+  guidedConversation = false;
+  updateGuidedButton();
+  const activeRecognition = recognition;
+  recognition = null;
+  activeRecognition?.abort();
+  $('mic').classList.remove('listening');
+  cancelSpeech();
+  $('voiceStatus').textContent = tr('आवाज़ रोक दी गई।','Voice stopped.');
 });

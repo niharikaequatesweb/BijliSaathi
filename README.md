@@ -24,6 +24,7 @@ Our goal is not just digital payment, but digital independence.
 
 - Hindi and Hinglish voice interaction
 - Experimental Marwari-style expressions
+- Guided conversation with automatic listening between responses
 - Electricity bill lookup
 - Simplified bill explanation
 - Voice-guided simulated payment
@@ -98,7 +99,10 @@ All consumer records are fictional.
 8. Confirm or cancel the payment.
 9. View the simulated receipt.
 
-Click the microphone for each spoken interaction.
+Use **Start guided conversation** to listen again after each assistant
+response, or click the microphone for a single spoken turn. Hindi, Hinglish,
+Marwari-style and English modes use browser speech-recognition locales; actual
+recognition quality depends on the browser and its speech service.
 
 ## Example Voice Commands
 
@@ -111,6 +115,8 @@ Click the microphone for each spoken interaction.
 - Show my electricity bill.
 - Explain my bill.
 - Pay my bill.
+- Consumer number: “one zero zero zero zero one”
+- Consumer number: “एक जीरो जीरो जीरो जीरो एक”
 
 ## Automated Testing
 
