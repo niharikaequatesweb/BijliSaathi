@@ -109,7 +109,7 @@ function intentFromText(text) {
   if (/\b(?:do not|don't|dont|not|never)\s+(?:want to\s+)?pay\b|भुगतान नहीं|नहीं भर|मत भर/.test(text)) return 'menu';
   if (/भर|\b(pay|payment|payments|jama|bharna|paisa)\b|भुगतान|जमा|पैसे|चुकाना/.test(text)) return 'pay';
   if (/बिल|\b(bill|bills|due|kitna|kitro|check|amount)\b|कितना|कितण|कितरो|कितरा|रकम|बाकी/.test(text)) return 'bill';
-  if (/\b(help|support|hello|hi|hey|namaste|madad)\b|मदद|सहायता|नमस्ते|राम राम/.test(text)) return 'menu';
+  if (/\b(help|support|hello|hi|hey|namaste|madad)\b|मदद|सहायता|नमस्ते|राम राम|हेलो|हैलो/.test(text)) return 'menu';
   return null;
 }
 function confirmationChoice(text) {
@@ -134,7 +134,7 @@ function showBill() {
   const amount = document.createElement('p');
   amount.className = 'amount';
   amount.textContent = '₹' + b.amount;
-  panel.append(amount, row('Consumer', b.number), row('Units', b.units), row('Energy charge', '₹'+b.energy), row('Fixed charge', '₹'+b.fixed), row('Tax', '₹'+b.tax), row('Due date', b.due), row('Demo status', paid.has(b.number) ? 'Paid (simulated)' : 'Unpaid'));
+  panel.append(amount, row(tr('उपभोक्ता','Consumer'), b.number), row(tr('यूनिट','Units'), b.units), row(tr('बिजली शुल्क','Energy charge'), '₹'+b.energy), row(tr('स्थायी शुल्क','Fixed charge'), '₹'+b.fixed), row(tr('कर','Tax'), '₹'+b.tax), row(tr('अंतिम तारीख','Due date'), b.due), row(tr('डेमो स्थिति','Demo status'), paid.has(b.number) ? tr('भुगतान हुआ (डेमो)','Paid (simulated)') : tr('बकाया','Unpaid')));
   panel.hidden = false;
 }
 async function lookup(number) {
@@ -240,6 +240,8 @@ function interpret(raw) {
   const text = normalize(raw);
   if (!text) return;
   message(raw, true);
+  const lang = languageCommand(text);
+  if (lang) { $('language').value = lang; applyLanguage(); message(tr('भाषा बदल दी गई है। आप क्या करना चाहेंगे?', 'Language changed to English. How can I help?')); return; }
   if (!$('confirmation').hidden) {
     const choice = confirmationChoice(text);
     if (choice === 'yes') { confirmPayment(); return; }
@@ -289,12 +291,52 @@ function updateGuidedButton() {
     ? tr('बातचीत रोकें','End guided conversation')
     : tr('निर्देशित बातचीत शुरू करें','Start guided conversation');
 }
-$('language').addEventListener('change', () => {
-  $('greeting').textContent = $('language').value === 'mrw' ? 'राम राम सा! थारी मदद करूं?' : tr('राम राम! मैं आपकी कैसे मदद करूँ?','Hello! How can I help?');
+function languageCommand(text) {
+  if (/^(?:english|अंग्रेजी|अंग्रेज़ी|इंग्लिश|इंग्लिश प्लीज|इंग्लिश में|english please|speak english|switch to english|अंग्रेजी में बात करो)$/.test(text)) return 'en';
+  if (/^(?:hindi|हिंदी|हिन्दी|hindi please|speak hindi|switch to hindi|हिंदी में बात करो|हिंदी में)$/.test(text)) return 'hi';
+  if (/^(?:hinglish|हिंग्लिश|hinglish please|switch to hinglish)$/.test(text)) return 'hinglish';
+  if (/^(?:marwari|मारवाड़ी|मारवाड़ी|मारवाड़ी में|marwari please|switch to marwari)$/.test(text)) return 'mrw';
+  return null;
+}
+function applyLanguage() {
+  document.documentElement.lang = hindi() ? 'hi' : 'en';
+  $('greeting').textContent = $('language').value === 'mrw' ? 'राम राम सा! थारी मदद करूं?' : tr('राम राम! मैं आपकी कैसे मदद करूँ?', 'Hello! How can I help?');
+  const labels = [
+    ['.brand','⚡ बिजली साथी','⚡ Bijli Saathi'],
+    ['.subtitle','आपका अपना बिजली सहायक','Your personal electricity assistant'],
+    ['label[for="language"]','भाषा / Language','Language / भाषा'],
+    ['[data-action="bill"]','📄 बिल देखें','📄 Check bill'],
+    ['[data-action="explain"]','💡 बिल समझें','💡 Explain bill'],
+    ['[data-action="pay"]','₹ बिल भरें','₹ Pay bill'],
+    ['[data-action="help"]','☎ मदद चाहिए','☎ Human assistance'],
+    ['label[for="consumer"]','उपभोक्ता नंबर','Consumer number'],
+    ['#lookup button','खोजें','Find'],
+    ['.hint','डेमो नंबर: 100001, 100002','Demo numbers: 100001, 100002'],
+    ['#messages ~ form button','भेजें','Send'],
+    ['#messages','', ''],
+    ['#confirmation h2','डेमो भुगतान की पुष्टि','Demo payment confirmation'],
+    ['#confirmation p:not(#confirmText)','असली पैसे या यूपीआई पिन की जरूरत नहीं है।','No real money or UPI PIN is required.'],
+    ['#confirm','डेमो भुगतान की पुष्टि करें','Confirm simulated payment'],
+    ['#cancel','रद्द करें','Cancel'],
+    ['#stop','आवाज़ रोकें','Stop voice'],
+    ['footer','केवल प्रोटोटाइप · काल्पनिक बिल · असली भुगतान नहीं · क्षेत्रीय आवाज़ प्रायोगिक है','Prototype only · Fictional bills · No real payments · Regional speech support is experimental']
+  ];
+  for (const [selector,hi,en] of labels) {
+    if (selector === '#messages') continue;
+    const el = document.querySelector(selector);
+    if (el) el.textContent = tr(hi,en);
+  }
+  const heading = $('messages').previousElementSibling;
+  if (heading) heading.textContent = tr('बातचीत','Conversation');
+  $('message').placeholder = tr('अपना सवाल लिखें','Type your question');
+  $('voiceStatus').textContent = tr('बोलने के लिए दबाएँ। भाषा चुनने के लिए English, हिंदी, Hinglish या मारवाड़ी बोलें।','Tap to speak. Say English, Hindi, Hinglish or Marwari to change language.');
   updateGuidedButton();
-});
+  if (currentBill) showBill();
+}
+$('language').addEventListener('change', applyLanguage);
+applyLanguage();
 function recognizedCommand(text) {
-  return !!extractConsumerNumber(text) || !!intentFromText(normalize(text)) ||
+  return !!languageCommand(normalize(text)) || !!extractConsumerNumber(text) || !!intentFromText(normalize(text)) ||
     !!confirmationChoice(normalize(text));
 }
 function startListening() {
