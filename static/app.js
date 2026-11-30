@@ -162,7 +162,7 @@ async function lookup(number) {
     if (!next || next === 'bill') offerExplanation();
   } catch (error) {
     if (token !== generation) return;
-    message(tr('बिल नहीं मिला। डेमो नंबर 100001 या 100002 डालें।','Bill unavailable. Try demo number 100001 or 100002.'));
+    message(tr('बिल नहीं मिला। कृपया उपभोक्ता नंबर जांचकर फिर बताइए।','Bill not found. Please check your consumer number and try again.'));
   } finally {
     pendingRequests--;
     maybeStartGuidedListening();
@@ -186,7 +186,7 @@ function action(intent) {
   }
   if (!currentBill) {
     awaiting = intent;
-    message(tr('अपना उपभोक्ता नंबर बोलें या लिखें। डेमो नंबर 100001 है।','Say or enter your consumer number. Demo number: 100001.'));
+    message(tr('कृपया अपना उपभोक्ता नंबर बताइए।','Please tell me your consumer number.'));
     return;
   }
   const b = currentBill;
@@ -311,7 +311,7 @@ function applyLanguage() {
     ['[data-action="help"]','☎ मदद चाहिए','☎ Human assistance'],
     ['label[for="consumer"]','उपभोक्ता नंबर','Consumer number'],
     ['#lookup button','खोजें','Find'],
-    ['.hint','डेमो नंबर: 100001, 100002','Demo numbers: 100001, 100002'],
+    ['.hint','नमूना उपभोक्ता नंबर: 100001 से 100008','Sample consumer numbers: 100001 to 100008'],
     ['#messages ~ form button','भेजें','Send'],
     ['#messages','', ''],
     ['#confirmation h2','डेमो भुगतान की पुष्टि','Demo payment confirmation'],
