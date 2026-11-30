@@ -23,7 +23,13 @@ BILLS = {
         'tax': 50,
         'amount': 1400,
         'due': '2026-12-15'
-    }
+    },
+    '100003': {'name': 'Sample Farm', 'units': 310, 'energy': 1550, 'fixed': 180, 'tax': 70, 'amount': 1800, 'due': '2026-12-18'},
+    '100004': {'name': 'Sample Household', 'units': 68, 'energy': 340, 'fixed': 80, 'tax': 20, 'amount': 440, 'due': '2026-12-12'},
+    '100005': {'name': 'Sample Workshop', 'units': 420, 'energy': 2100, 'fixed': 250, 'tax': 100, 'amount': 2450, 'due': '2026-12-20'},
+    '100006': {'name': 'Sample Household', 'units': 185, 'energy': 925, 'fixed': 120, 'tax': 45, 'amount': 1090, 'due': '2026-12-14'},
+    '100007': {'name': 'Sample Kirana Shop', 'units': 95, 'energy': 475, 'fixed': 100, 'tax': 25, 'amount': 600, 'due': '2026-12-16'},
+    '100008': {'name': 'Sample Household', 'units': 35, 'energy': 175, 'fixed': 75, 'tax': 10, 'amount': 260, 'due': '2026-12-22'}
 }
 
 
