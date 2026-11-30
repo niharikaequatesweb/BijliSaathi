@@ -60,17 +60,25 @@ jobs:
       - name: Build and start application
         run: docker compose up --build -d
 
-      - name: Verify application availability
+      - name: Wait for application readiness
+        shell: bash
         run: |
-          curl --fail --retry 15 \
-            --retry-delay 2 \
-            --retry-connrefused \
-            http://localhost:3000/
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:3000/health; then
+              echo 'Application is ready'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Verify application availability
+        run: curl --fail --show-error --max-time 10 http://127.0.0.1:3000/
 
       - name: Verify bill API
-        run: |
-          curl --fail \
-            http://localhost:3000/api/bill/100001
+        run: curl --fail --show-error --max-time 10 http://127.0.0.1:3000/api/bill/100001
 
       - name: Display application logs
         if: always()
