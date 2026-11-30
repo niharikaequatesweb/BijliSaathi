@@ -86,21 +86,33 @@ const digitWords = {
   chhe: '6', chhah: '6', saat: '7', sat: '7',
   aath: '8', aat: '8', nau: '9', no: '9'
 };
+Object.assign(digitWords, {
+  o:'0', nil:'0', zeros:'0', zeroes:'0', jiro:'0', jeero:'0', shunya:'0',
+  'जीरोज':'0','जीरोस':'0','ज़ीरोस':'0','जिरो':'0','ज़ीरो':'0','जी़रो':'0','शुन्य':'0','ओ':'0',
+  'वन':'1','टू':'2','थ्री':'3','फोर':'4','फाइव':'5','सिक्स':'6','सेवन':'7','एट':'8','नाइन':'9'
+});
 function extractConsumerNumber(raw) {
-  const text = normalize(raw);
-  const direct = text.match(/\b\d{6}\b/);
-  if (direct) return direct[0];
+  let text = normalize(raw).replace(/[-–—]/g,' ');
+  const repeats = {double:2,triple:3,quadruple:4,'डबल':2,'डबल्':2,'ट्रिपल':3,'चार':4};
+  const tokens = text.split(/\s+/);
+  const runs = [];
   let sequence = '';
-  for (const token of text.split(/\s+/)) {
-    const digit = /^\d+$/.test(token) ? token : digitWords[token];
-    if (digit !== undefined) {
-      sequence += digit;
-    } else {
-      if (sequence.length === 6) return sequence;
-      sequence = '';
+  const digit = t => /^\d+$/.test(t || '') ? t : digitWords[t];
+  for (let i=0;i<tokens.length;i++) {
+    const t=tokens[i], next=tokens[i+1];
+    if ((t==='four'||t==='4'||t==='चार') && /^(zeros|zeroes|जीरो|ज़ीरो|शून्य)$/.test(next||'')) {
+      sequence+='0000'; i++; continue;
     }
+    if (repeats[t] && digit(next)?.length===1) {
+      sequence+=digit(next).repeat(repeats[t]); i++; continue;
+    }
+    const d=digit(t);
+    if (d!==undefined) sequence+=d;
+    else { if(sequence) runs.push(sequence); sequence=''; }
   }
-  return sequence.length === 6 ? sequence : null;
+  if(sequence) runs.push(sequence);
+  const valid=[...new Set(runs.filter(n=>n.length===6))];
+  return valid.length===1 ? valid[0] : null;
 }
 function intentFromText(text) {
   if (/\b(human|agent|helpline|customer (?:care|service|support)|service cent(?:re|er)|speak to (?:a )?person)\b|हेल्पलाइन|सेवा केंद्र|अधिकारी|एजेंट/.test(text)) return 'help';
@@ -269,6 +281,10 @@ function interpret(raw) {
     return;
   }
   if (intent) { action(intent); return; }
+  if (awaiting && !currentBill) {
+    message(tr('उपभोक्ता नंबर पूरा नहीं समझ आया। कृपया छह अंक धीरे धीरे बोलें या लिखें।','I could not catch the full consumer number. Please say all six digits slowly, or type them.'));
+    return;
+  }
   message(tr('माफ कीजिए, मैं समझ नहीं पाया। आप बिल देखें, बिल समझें या बिल भरें बोल सकते हैं।','Sorry, I did not understand. Try check bill, explain bill or pay bill.'));
 }
 $('lookup').addEventListener('submit', event => {
